@@ -8,6 +8,8 @@ import tempfile
 import unittest
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from unittest.mock import patch
+from zoneinfo import ZoneInfo
 
 from support import (
     FIXTURE_NOW,
@@ -251,6 +253,24 @@ class StatusTests(CliTestCase):
         self.assertIn("next peak start", out)
         self.assertIn("\npace       codex ", out)
         self.assertEqual(self.log_records(), [])
+
+    def test_agy_is_unusable_until_the_quota_reset(self) -> None:
+        path = self.dir / "quota-reset"
+        reset = datetime(2026, 12, 1, tzinfo=ZoneInfo("America/Los_Angeles"))
+        path.write_text(reset.isoformat() + "\n")
+        with patch.object(qa, "AGY_QUOTA_RESET_PATH", str(path)):
+            before = reset - timedelta(seconds=1)
+            code, out, err = self.run_cli(["status"], now=before)
+            self.assertEqual(code, 0, err)
+            self.assertIn("agy     unusable: quota out until midnight PT", out)
+            code, out, err = self.run_cli(["--tier", "routine", "--json"], now=before)
+            self.assertEqual(code, 0, err)
+            self.assertEqual(json.loads(out)["agy"], {
+                "usable": False, "reason": "quota out until midnight PT", "resets_at": qa.iso(reset),
+            })
+            code, out, err = self.run_cli(["status"], now=reset)
+            self.assertEqual(code, 0, err)
+            self.assertNotIn("agy     unusable:", out)
 
     def test_unknown_pace_in_json_and_text(self) -> None:
         cfg = write_config(self.dir, self.dir / "absent.json")

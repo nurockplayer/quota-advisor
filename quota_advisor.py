@@ -31,6 +31,8 @@ LUNARWERX_URL = "https://codex.lunarwerx.com/api/v1/stats"
 DEFAULT_CONFIG_PATH = "~/.config/quota-advisor/config.toml"
 DEFAULT_STATE_DIR = "~/.local/state/quota-advisor"
 DEFAULT_ACCOUNT_STATE_PATH = "~/.local/state/codex-quota-watch/account.json"
+AGY_QUOTA_RESET_PATH = "~/.local/state/agy-exec/quota-reset"
+AGY_QUOTA_REASON = "quota out until midnight PT"
 DEFAULT_SYRTIS_PATH = (
     "~/Library/Application Support/com.nyanako.tokenbar/quota-pace-history-v3.json"
 )
@@ -716,6 +718,7 @@ class Gathered:
     feed: Source
     forecast: Source
     lunar: Source
+    agy_reset_at: Optional[datetime] = None
 
 
 def gather(
@@ -727,6 +730,13 @@ def gather(
     cache_dir = state_dir / "cache"
     providers = read_syrtis(Path(cfg.syrtis_path).expanduser(), now, cfg)
     providers["codex"] = read_codex_account(providers["codex"], now, cfg)
+    agy_reset_at = None
+    try:
+        reset = datetime.fromisoformat(Path(AGY_QUOTA_RESET_PATH).expanduser().read_text().strip())
+        if now < reset:
+            agy_reset_at = reset
+    except FileNotFoundError:
+        pass
     return Gathered(
         providers=providers,
         feed=fetch_source("feed", cfg.feed_url, "fetched_at", now, cache_dir, fetcher),
@@ -736,6 +746,7 @@ def gather(
         lunar=fetch_source(
             "lunarwerx", cfg.lunarwerx_url, "generatedAt", now, cache_dir, fetcher
         ),
+        agy_reset_at=agy_reset_at,
     )
 
 
@@ -1057,6 +1068,8 @@ def evaluate(
             },
         }
     )
+    if g.agy_reset_at is not None:
+        result["agy"] = {"usable": False, "reason": AGY_QUOTA_REASON, "resets_at": iso(g.agy_reset_at)}
     return result
 
 
@@ -1195,6 +1208,8 @@ def _cmd_status(now: datetime, cfg: Config, state_dir: Path, fetcher, out) -> in
             )
         else:
             out.write(f"{prov.name:<7} unknown: {prov.reason}\n")
+    if g.agy_reset_at is not None:
+        out.write(f"agy     unusable: {AGY_QUOTA_REASON}\n")
     out.write("pace       " + _pace_text({name: provider_pace(g.providers[name], cfg, now) for name in ("codex", "claude")}) + "\n")
     for src in (g.feed, g.forecast, g.lunar):
         if src.body is None:
