@@ -10,7 +10,9 @@ import argparse
 import json
 import math
 import re
+import shutil
 import statistics
+import subprocess
 import sys
 import tomllib
 import urllib.request
@@ -1209,7 +1211,16 @@ def _cmd_status(now: datetime, cfg: Config, state_dir: Path, fetcher, out) -> in
         else:
             out.write(f"{prov.name:<7} unknown: {prov.reason}\n")
     if g.agy_reset_at is not None:
-        out.write(f"agy     unusable: {AGY_QUOTA_REASON}\n")
+        out.write(f"agy API-key unusable: {AGY_QUOTA_REASON}\n")
+    agy_exec = shutil.which("agy-exec")
+    if agy_exec is None:
+        out.write("agy OAuth allowance: unavailable (agy-exec missing)\n")
+    else:
+        oauth = subprocess.run([agy_exec, "--oauth-status"], capture_output=True, text=True)
+        if oauth.returncode == 0:
+            out.write(oauth.stdout)
+        else:
+            out.write(f"agy OAuth allowance: unavailable (agy-exec exited {oauth.returncode})\n")
     out.write("pace       " + _pace_text({name: provider_pace(g.providers[name], cfg, now) for name in ("codex", "claude")}) + "\n")
     for src in (g.feed, g.forecast, g.lunar):
         if src.body is None:

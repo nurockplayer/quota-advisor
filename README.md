@@ -19,6 +19,8 @@ quota-advisor done <id> [--minutes N]
 
 Both tiers use the `codex` worker; tachiko-harness chooses the model per task. Its `bin/worker-ledger` parses status lines in the format `routine  -> <worker> [<MODE>]`. Historical `sol` and `luna` decisions are read as `codex`, and their IDs remain usable with `done`.
 
+`quota-advisor status` reads the local OAuth allowance, pause state and cached Gemini `/usage` rows through `agy-exec --oauth-status`. Run `agy-exec --oauth-usage` explicitly to refresh those advisory rows. The Gemini API-key midnight Pacific quota stop has its own status line.
+
 ## Rules (first match wins)
 
 Codex is the default worker at every hour. Fresh watcher account state makes Codex usable when `ordinary_usage_allowed` is true or `credits_balance > 0`, including after the weekly allowance is exhausted. Without fresh readable account state, use the existing TokenBar/Syrtis rule: weekly under 100%, and the 5 h window under `codex_session_limit` (95%) when reported. A missing 5 h window does not block fresh weekly data.
