@@ -244,6 +244,19 @@ class NextPeakTests(CliTestCase):
 
 
 class StatusTests(CliTestCase):
+    def test_status_reads_the_local_oauth_snapshot(self) -> None:
+        from subprocess import CompletedProcess
+
+        snapshot = ("agy OAuth allowance: 19/20 turns (5h), 119/120 turns (week); OAUTH_PAUSED\n"
+                    "agy OAuth /usage (advisory):\n  Gemini weekly: 50% remaining\n")
+        with patch.object(qa.shutil, "which", return_value="/example/agy-exec"), patch.object(
+            qa.subprocess, "run", return_value=CompletedProcess([], 0, snapshot, "")
+        ) as run:
+            code, out, err = self.run_cli(["status"])
+        self.assertEqual(code, 0, err)
+        self.assertIn(snapshot, out)
+        run.assert_called_once_with(["/example/agy-exec", "--oauth-status"], capture_output=True, text=True)
+
     def test_status_shows_both_tiers_and_sources(self) -> None:
         code, out, err = self.run_cli(["status"])
         self.assertEqual(code, 0, err)
@@ -262,7 +275,7 @@ class StatusTests(CliTestCase):
             before = reset - timedelta(seconds=1)
             code, out, err = self.run_cli(["status"], now=before)
             self.assertEqual(code, 0, err)
-            self.assertIn("agy     unusable: quota out until midnight PT", out)
+            self.assertIn("agy API-key unusable: quota out until midnight PT", out)
             code, out, err = self.run_cli(["--tier", "routine", "--json"], now=before)
             self.assertEqual(code, 0, err)
             self.assertEqual(json.loads(out)["agy"], {
@@ -270,7 +283,7 @@ class StatusTests(CliTestCase):
             })
             code, out, err = self.run_cli(["status"], now=reset)
             self.assertEqual(code, 0, err)
-            self.assertNotIn("agy     unusable:", out)
+            self.assertNotIn("agy API-key unusable:", out)
 
     def test_unknown_pace_in_json_and_text(self) -> None:
         cfg = write_config(self.dir, self.dir / "absent.json")
