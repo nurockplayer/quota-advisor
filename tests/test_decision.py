@@ -99,6 +99,11 @@ class PaceTests(unittest.TestCase):
         self.assertEqual((late["band_pct"], late["state"]), (1, "behind"))
         late = qa.provider_pace(qa.Provider("Claude", True, weekly_used=100, weekly_elapsed_pct=98), cfg, now)
         self.assertEqual(late["state"], "ahead")
+        # 2026-12-19 22:41 JST: 99% used at 91% of the week read "on", so idle leads were woken all night.
+        spent = qa.provider_pace(qa.Provider("Claude", True, weekly_used=99, weekly_elapsed_pct=91), cfg, now)
+        self.assertEqual((spent["band_pct"], spent["ahead_band_pct"], spent["state"]), (9, 1, "ahead"))
+        mid = qa.provider_pace(qa.Provider("Claude", True, weekly_used=58, weekly_elapsed_pct=50), cfg, now)
+        self.assertEqual((mid["ahead_band_pct"], mid["state"]), (10, "on"))
         self.assertEqual(pace["band_pct"], 10)
         early = qa.provider_pace(qa.Provider("Claude", True, weekly_used=30, weekly_elapsed_pct=10), cfg, now)
         self.assertEqual((early["target_pct"], early["state"]), (10, "ahead"))
